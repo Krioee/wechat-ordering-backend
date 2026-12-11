@@ -1,0 +1,251 @@
+openapi: 3.0.1
+info:
+  title: 微信小程序登录与用户管理 API (教学版)
+  description: |-
+    为微信小程序提供用户认证、资料查询、信息修改以及文件上传的全套后端 API。
+    **技术栈**: Spring Boot 2.7.6, MySQL 5.7, MyBatis-Plus。
+    **文件存储**: 图片等文件存储在后端服务器本地磁盘，并通过静态资源映射提供访问 URL。
+    **认证**: 除 `/api/v1/auth/login` 外，所有接口都需要在 HTTP 请求头中携带认证信息: `Authorization: Bearer <YOUR_JWT_TOKEN>`。
+  version: "1.0.0"
+
+servers:
+  - url: http://localhost:8080
+    description: 本地开发服务器 (Spring Boot 2.7.6)
+  - url: https://mock.apifox.cn/m1/{your-project-id}
+    description: Apifox 云端 Mock 服务器 (请在导入后替换为你的项目地址)
+
+tags:
+  - name: 认证 (Authentication)
+    description: 用户登录、注册与状态验证相关接口
+  - name: 用户 (User)
+    description: 用户个人信息管理
+  - name: 上传 (Upload)
+    description: 文件上传功能
+
+paths:
+  /api/v1/auth/login:
+    post:
+      tags:
+        - 认证 (Authentication)
+      summary: 用户登录或注册
+      description: 接收小程序 `wx.login()` 获取的 code，后端换取 openid。首次登录自动注册；否则直接登录。成功后返回 JWT 和用户信息。
+      operationId: userLogin
+      security: [] # 此接口无需认证
+      requestBody:
+        description: 包含微信临时登录凭证 code 的请求体。
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - code
+              properties:
+                code:
+                  type: string
+                  description: "微信小程序 wx.login() 获取的临时登录凭证。"
+                  example: "0a3J0b1w0zI2Z31e7f5w0tH4b1w0J0b2"
+      responses:
+        '200':
+          description: 登录或注册成功。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: 请求参数错误，例如 code 缺失。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: 服务器内部错误。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/auth/check:
+    get:
+      tags:
+        - 认证 (Authentication)
+      summary: 检查 Token 有效性
+      description: 受保护的接口，用于小程序启动时验证本地 Token 是否有效。返回 200 OK 表示 Token 有效。
+      operationId: checkTokenValidity
+      responses:
+        '200':
+          description: Token 验证通过。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Token is valid for user 123"
+        '401':
+          description: 未授权。Token 缺失、无效或已过期。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/user/profile:
+    get:
+      tags:
+        - 用户 (User)
+      summary: 获取当前用户信息
+      description: 获取当前已登录用户的个人详细资料。
+      operationId: getUserProfile
+      responses:
+        '200':
+          description: 成功获取用户信息。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: 未授权。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - 用户 (User)
+      summary: 修改当前用户信息
+      description: 更新当前已登录用户的昵称和/或头像 URL。
+      operationId: updateUserProfile
+      requestBody:
+        description: 包含新昵称或新头像 URL 的 JSON 对象。可只传需要修改的字段。
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nickname:
+                  type: string
+                  description: "新的用户昵称。"
+                  example: "代码小能手"
+                avatarUrl:
+                  type: string
+                  format: uri
+                  description: "新的头像 URL，来自文件上传接口的返回结果。"
+                  example: "http://localhost:8080/uploads/c56a4180-65aa-42ec-a945-5fd21dec0538.png"
+      responses:
+        '200':
+          description: 用户信息更新成功，返回更新后的完整用户信息。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: 未授权。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/upload/avatar:
+    post:
+      tags:
+        - 上传 (Upload)
+      summary: 上传头像文件
+      description: 上传单个图片文件作为用户头像。成功后返回该文件在服务器上的可访问 URL。
+      operationId: uploadAvatar
+      requestBody:
+        description: 图片文件。
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: "要上传的图片文件 (e.g., .png, .jpg)。"
+      responses:
+        '200':
+          description: 文件上传成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                    description: "上传成功后文件的可访问 URL。"
+                    example: "http://localhost:8080/uploads/c56a4180-65aa-42ec-a945-5fd21dec0538.png"
+        '400':
+          description: 请求错误，例如未上传文件。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: 未授权。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    User:
+      type: object
+      description: "用户信息数据模型"
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: "用户在数据库中的唯一主键 ID。"
+          example: 1001
+        nickname:
+          type: string
+          description: "用户昵称。"
+          example: "微信用户_a1b2c3"
+        avatarUrl:
+          type: string
+          format: uri
+          description: "用户头像的 URL。"
+          example: "https://thirdwx.qlogo.cn/mmopen/vi_32/.../132"
+        createdAt:
+          type: string
+          format: date-time
+          description: "用户账户创建时间。"
+          example: "2024-05-20T10:00:00Z"
+
+    LoginResponse:
+      type: object
+      description: "登录成功后的响应体"
+      properties:
+        token:
+          type: string
+          description: "后端签发的用于后续请求认证的 JWT。"
+          example: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMDAxIiwiaWF0IjoxNzA0MDYxMjAwLCJleHAiOjE3MDQ2NjYwMDB9.fake_jwt_token"
+        userInfo:
+          $ref: '#/components/schemas/User'
+
+    ErrorResponse:
+      type: object
+      description: "统一的错误响应格式"
+      properties:
+        message:
+          type: string
+          description: "具体的错误信息描述。"
+          example: "Unauthorized: Missing or invalid token"
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: "在请求头的 `Authorization` 字段中提供 JWT，格式为 `Bearer <token>`。"
+
+security:
+  - BearerAuth: []
